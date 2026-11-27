@@ -77,14 +77,14 @@ public class Leistung {
 
     @JdbcTypeCode(SqlTypes.SMALLINT)
     @Column(name = "anzahl_versuche", nullable = false)
-    private int anzahlVersuche = 0;
+    private int anzahlVersuche = 1;
 
     /** Wird von JPA benötigt. */
     protected Leistung() {
     }
 
     /**
-     * Legt eine neue Leistung ohne Note und mit 0 Versuchen an. Die ID setzt die
+     * Legt eine neue Leistung ohne Note und mit 1 Versuch an. Die ID setzt die
      * Datenbank beim Speichern.
      *
      * @param studierende Person, zu der die Leistung gehört
