@@ -12,7 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param status      BELEGT, BESTANDEN oder NICHT_BESTANDEN
  * @param semester    Semester als "WS JJJJ" / "SS JJJJ", oder null
  * @param grade       Note oder null
- * @param attempts    gespeicherte Versuchszahl ({@code anzahl_versuche})
+ * @param attempts    gespeicherte Versuchszahl ({@code anzahl_versuche}), Gesamtzahl aller bisherigen Versuche inkl. aktuellem (1–4)
  * @param offerCode   gewähltes Wahlangebot oder null
  * @param courseCode  Veranstaltungsnummer oder null
  * @param courseTitle Veranstaltungstitel oder null
@@ -32,7 +32,7 @@ public record ResultResponse(
         @Schema(example = "5.0", nullable = true)
         BigDecimal grade,
 
-        @Schema(description = "Versuchszahl; bei NICHT_BESTANDEN der Versuch, in dem nicht bestanden wurde",
+        @Schema(description = "Gesamtzahl aller bisherigen Versuche einschließlich des aktuellen (1–4)",
                 example = "1")
         int attempts,
 
