@@ -17,7 +17,7 @@ import jakarta.validation.constraints.Size;
  * @param status      BELEGT, BESTANDEN oder NICHT_BESTANDEN
  * @param semester    Semester im Format "WS JJJJ" / "SS JJJJ"; leer bei anerkannten Leistungen
  * @param grade       Note; bei BELEGT und unbenoteten Modulen leer
- * @param attempt     Gesamtzahl der Versuche inkl. aktuellem (1–4); Pflicht bei NICHT_BESTANDEN, optional bei BESTANDEN/BELEGT (Default: 1 bei neuer Leistung, sonst gespeicherter Wert)
+ * @param attempt     Gesamtzahl der Versuche inkl. aktuellem (1–4); Pflicht bei NICHT_BESTANDEN, optional bei BESTANDEN/BELEGT (Default: 1 bei neuer Leistung, sonst unveränderter gespeicherter Wert – kein automatisches Hochzählen bei Wiederholung)
  * @param offerCode   Wahlangebot bei B16, B26, B41, B54
  * @param courseCode  Veranstaltungsnummer bei B63, B64
  * @param courseTitle Veranstaltungstitel bei B63, B64 (optional)
@@ -37,7 +37,7 @@ public record ResultRequest(
                 example = "2.3", nullable = true)
         BigDecimal grade,
 
-        @Schema(description = "Zahl aller Versuche inkl. aktuellem (1–4); bei NICHT_BESTANDEN Pflicht, bei BESTANDEN/BELEGT optional (Standard: 1 bei neuer Leistung, sonst gespeicherter Wert)",
+        @Schema(description = "Zahl aller Versuche inkl. aktuellem (1–4); bei NICHT_BESTANDEN Pflicht, bei BESTANDEN/BELEGT optional (Standard: 1 bei neuer Leistung, sonst unveränderter gespeicherter Wert – kein automatisches Hochzählen bei Wiederholung)",
                 example = "1", nullable = true)
         Integer attempt,
 

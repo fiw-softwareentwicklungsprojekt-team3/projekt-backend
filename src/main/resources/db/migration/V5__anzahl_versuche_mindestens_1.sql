@@ -1,7 +1,7 @@
 -- V5: leistung.anzahl_versuche vereinheitlichen (immer 1..4 inkl. aktuellem Versuch)
 --
 -- Bisher hatte anzahl_versuche den Default 0 (CHECK 0..4), wodurch über die API
--- angelegte BELEGT-/BESTANDEN-Leistungen echter Studierender0 statt 1 erhielten, während der
+-- angelegte BELEGT-/BESTANDEN-Leistungen echter Studierender 0 statt 1 erhielten, während der
 -- StudierendenGenerator bei synthetischen Daten immer 1..4 schrieb.
 
 UPDATE leistung
