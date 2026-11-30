@@ -111,7 +111,7 @@ class ResultApiTest {
                 .andExpect(jsonPath("$.status").value("BESTANDEN"))
                 .andExpect(jsonPath("$.semester").value("WS 2026"))
                 .andExpect(jsonPath("$.grade").value(2.3))
-                .andExpect(jsonPath("$.attempts").value(0));
+                .andExpect(jsonPath("$.attempts").value(1));
 
         mockMvc.perform(get("/api/results").header("Authorization", token))
                 .andExpect(status().isOk())
@@ -158,24 +158,75 @@ class ResultApiTest {
         String token = neueStudierende();
 
         put(token, "B11", """
-                { "status": "BELEGT", "semester": "WS 2026" }""").andExpect(status().isOk());
+                { "status": "BELEGT", "semester": "WS 2026" }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(1));
         put(token, "B11", """
                 { "status": "NICHT_BESTANDEN", "semester": "WS 2026", "grade": 5.0, "attempt": 1 }""")
                 .andExpect(jsonPath("$.attempts").value(1));
         put(token, "B11", """
                 { "status": "NICHT_BESTANDEN", "semester": "WS 2027", "grade": 5.0, "attempt": 2 }""")
                 .andExpect(jsonPath("$.attempts").value(2));
-        // BESTANDEN ohne attempt: Versuchszahl bleibt unverändert
+        // BESTANDEN ohne attempt: gespeicherte Versuchszahl bleibt unverändert
         put(token, "B11", """
                 { "status": "BESTANDEN", "semester": "WS 2028", "grade": 2.0 }""")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("BESTANDEN"))
                 .andExpect(jsonPath("$.semester").value("WS 2028"))
                 .andExpect(jsonPath("$.attempts").value(2));
+        // BESTANDEN mit explizitem attempt erhöht den Wert
+        put(token, "B11", """
+                { "status": "BESTANDEN", "semester": "SS 2029", "grade": 1.7, "attempt": 3 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(3));
 
         // genau eine Zeile für B11
         mockMvc.perform(get("/api/results").header("Authorization", token))
                 .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void erwartetesErgebnisImErstenVersuchBestanden() throws Exception {
+        String token = neueStudierende();
+        put(token, "B11", """
+                { "status": "BESTANDEN", "semester": "WS 2026", "grade": 2.0 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(1));
+
+        String mitAttempt = neueStudierende();
+        put(mitAttempt, "B11", """
+                { "status": "BESTANDEN", "semester": "WS 2026", "grade": 2.0, "attempt": 1 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(1));
+    }
+
+    @Test
+    void erwartetesErgebnisEinmalDurchgefallenDannBestanden() throws Exception {
+        String token = neueStudierende();
+        put(token, "B11", """
+                { "status": "NICHT_BESTANDEN", "semester": "WS 2026", "grade": 5.0, "attempt": 1 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(1));
+        put(token, "B11", """
+                { "status": "BESTANDEN", "semester": "SS 2027", "grade": 2.3, "attempt": 2 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(2));
+    }
+
+    @Test
+    void erwartetesErgebnisBelegtNochKeinErgebnis() throws Exception {
+        put(neueStudierende(), "B11", """
+                { "status": "BELEGT", "semester": "WS 2026" }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(1));
+    }
+
+    @Test
+    void erwartetesErgebnisEinmalDurchgefallenAktuell() throws Exception {
+        put(neueStudierende(), "B11", """
+                { "status": "NICHT_BESTANDEN", "semester": "WS 2026", "grade": 5.0, "attempt": 1 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(1));
     }
 
     @Test
@@ -185,23 +236,59 @@ class ResultApiTest {
     }
 
     @Test
-    void mehrAls4VersucheGibt400() throws Exception {
+    void mehrAls4VersucheOderNullGibt400BeiAllenStatus() throws Exception {
         String token = neueStudierende();
         erwarteFehler(put(token, "B11", """
                 { "status": "NICHT_BESTANDEN", "grade": 5.0, "attempt": 5 }"""), "attempt");
         erwarteFehler(put(token, "B11", """
                 { "status": "NICHT_BESTANDEN", "grade": 5.0, "attempt": 0 }"""), "attempt");
+        erwarteFehler(put(token, "B11", """
+                { "status": "BESTANDEN", "grade": 2.0, "attempt": 5 }"""), "attempt");
+        erwarteFehler(put(token, "B11", """
+                { "status": "BESTANDEN", "grade": 2.0, "attempt": 0 }"""), "attempt");
+        erwarteFehler(put(token, "B11", """
+                { "status": "BELEGT", "attempt": 5 }"""), "attempt");
+        erwarteFehler(put(token, "B11", """
+                { "status": "BELEGT", "attempt": 0 }"""), "attempt");
         put(token, "B11", """
                 { "status": "NICHT_BESTANDEN", "grade": 5.0, "attempt": 4 }""").andExpect(status().isOk());
     }
 
     @Test
-    void attemptBeiBestandenOderBelegtGibt400() throws Exception {
+    void attemptBeiBestandenUndBelegtErlaubtUndFehlendBehaeltGespeichertenWert() throws Exception {
         String token = neueStudierende();
+        put(token, "B11", """
+                { "status": "BELEGT", "semester": "WS 2026", "attempt": 2 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(2));
+        put(token, "B11", """
+                { "status": "BELEGT", "semester": "SS 2027" }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(2));
+        put(token, "B11", """
+                { "status": "BESTANDEN", "semester": "SS 2027", "grade": 2.3, "attempt": 3 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(3));
+        put(token, "B11", """
+                { "status": "BESTANDEN", "semester": "SS 2027", "grade": 2.0 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(3));
+    }
+
+    @Test
+    void attemptKleinerAlsGespeicherterWertGibt400() throws Exception {
+        String token = neueStudierende();
+        put(token, "B11", """
+                { "status": "NICHT_BESTANDEN", "semester": "WS 2026", "grade": 5.0, "attempt": 2 }""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attempts").value(2));
+
         erwarteFehler(put(token, "B11", """
-                { "status": "BESTANDEN", "grade": 2.0, "attempt": 1 }"""), "attempt");
+                { "status": "BESTANDEN", "semester": "SS 2027", "grade": 2.0, "attempt": 1 }"""), "attempt");
         erwarteFehler(put(token, "B11", """
-                { "status": "BELEGT", "attempt": 1 }"""), "attempt");
+                { "status": "BELEGT", "semester": "SS 2027", "attempt": 1 }"""), "attempt");
+        erwarteFehler(put(token, "B11", """
+                { "status": "NICHT_BESTANDEN", "semester": "SS 2027", "grade": 5.0, "attempt": 1 }"""), "attempt");
     }
 
     // ---------------------------------------------------------------- Noten

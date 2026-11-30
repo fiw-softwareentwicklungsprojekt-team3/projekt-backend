@@ -92,8 +92,13 @@ public class ResultController {
                     Pro Modul gibt es eine Zeile, eine Wiederholung ändert sie.
                     Noten: 1.0 … 4.0 und 5.0. BELEGT und unbenotete Module (B43) ohne Note,
                     BESTANDEN mit Note ≤ 4.0, NICHT_BESTANDEN mit 5.0.
-                    attempt nur bei NICHT_BESTANDEN (1–4, Pflicht); bei BELEGT und BESTANDEN
-                    bleibt die gespeicherte Versuchszahl unverändert.
+                    attempt ist bei allen Status erlaubt (1–4) und zählt alle Versuche inkl. aktuellem;
+                    bei NICHT_BESTANDEN Pflicht. Fehlt attempt bei BELEGT oder BESTANDEN, gilt 1 bei
+                    einer neuen Leistung bzw. der gespeicherte Wert bei einer bestehenden (die
+                    Versuchszahl wird bei einem Statuswechsel, z. B. von NICHT_BESTANDEN auf
+                    BESTANDEN, nicht automatisch erhöht – für „im 2. Versuch bestanden“ muss der
+                    Client attempt: 2 explizit mitsenden). attempt darf nicht kleiner sein als der
+                    gespeicherte Wert.
                     semester darf leer sein, sonst nicht vor dem Startsemester.
                     B16/B26/B41/B54: offerCode Pflicht und passend zum Modul. B63/B64: courseCode Pflicht.""")
     @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(mediaType = "application/json",
@@ -103,6 +108,8 @@ public class ResultController {
                             { "status": "BELEGT", "semester": "WS 2026" }"""),
                     @ExampleObject(name = "Bestanden", value = """
                             { "status": "BESTANDEN", "semester": "WS 2026", "grade": 2.3 }"""),
+                    @ExampleObject(name = "Bestanden im 2. Versuch", value = """
+                            { "status": "BESTANDEN", "semester": "SS 2027", "grade": 2.3, "attempt": 2 }"""),
                     @ExampleObject(name = "Nicht bestanden", value = """
                             { "status": "NICHT_BESTANDEN", "semester": "WS 2026", "grade": 5.0, "attempt": 1 }"""),
                     @ExampleObject(name = "Wahlpflicht (B41)", value = """

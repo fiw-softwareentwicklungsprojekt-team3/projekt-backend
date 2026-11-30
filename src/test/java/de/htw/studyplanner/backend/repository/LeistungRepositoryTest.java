@@ -96,7 +96,7 @@ class LeistungRepositoryTest {
 
         assertThat(gelesen.getSemester()).isNull();
         assertThat(gelesen.getNote()).isNull();
-        assertThat(gelesen.getAnzahlVersuche()).isZero();
+        assertThat(gelesen.getAnzahlVersuche()).isEqualTo(1);
     }
 
     @Test
@@ -153,5 +153,15 @@ class LeistungRepositoryTest {
         assertThatThrownBy(() -> leistungRepository.saveAndFlush(bestanden(b11, "2.5")))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("chk_leistung_note_erlaubt");
+    }
+
+    @Test
+    void versuchNullScheitertAmCheck() {
+        Leistung leistung = bestanden(b11, "2.0");
+        leistung.setAnzahlVersuche(0);
+
+        assertThatThrownBy(() -> leistungRepository.saveAndFlush(leistung))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("chk_leistung_anzahl_versuche");
     }
 }

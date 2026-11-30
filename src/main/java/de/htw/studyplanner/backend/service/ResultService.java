@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
@@ -116,15 +117,15 @@ public class ResultService {
     public ResultResponse speichern(String moduleCode, ResultRequest request) {
         Studierende studierende = aktuelleStudierende();
         Modul modul = modulOderFehler(moduleCode);
+        Optional<Leistung> bestehend = leistungRepository.findByStudierendeAndModul(studierende, modul);
 
         BigDecimal note = pruefeNote(modul, request.status(), request.grade());
-        pruefeVersuch(request.status(), request.attempt());
+        int versuche = pruefeVersuch(request.status(), request.attempt(), bestehend.orElse(null));
         Semester semester = pruefeSemester(studierende, request.semester());
         Wahlangebot wahlangebot = pruefeWahlangebot(modul, request.offerCode());
         String kursCode = pruefeKurs(modul, request.courseCode(), request.courseTitle());
 
-        Leistung leistung = leistungRepository.findByStudierendeAndModul(studierende, modul)
-                .orElseGet(() -> new Leistung(studierende, modul, request.status()));
+        Leistung leistung = bestehend.orElseGet(() -> new Leistung(studierende, modul, request.status()));
 
         leistung.setStatus(request.status());
         leistung.setNote(note);
@@ -132,11 +133,7 @@ public class ResultService {
         leistung.setWahlangebot(wahlangebot);
         leistung.setKursCode(kursCode);
         leistung.setKursTitel(leer(request.courseTitle()) ? null : request.courseTitle().trim());
-        // Nur bei NICHT_BESTANDEN wird die Versuchszahl gesetzt. Bei BELEGT und
-        // BESTANDEN bleibt der gespeicherte Wert unverändert.
-        if (request.status() == Status.NICHT_BESTANDEN) {
-            leistung.setAnzahlVersuche(request.attempt());
-        }
+        leistung.setAnzahlVersuche(versuche);
 
         return zuAntwort(leistungRepository.save(leistung));
     }
@@ -195,23 +192,33 @@ public class ResultService {
         return note.setScale(1, RoundingMode.UNNECESSARY);
     }
 
-    /** {@code attempt} ist nur bei NICHT_BESTANDEN erlaubt, dann Pflicht und 1–4. */
-    private void pruefeVersuch(Status status, Integer versuch) {
-        if (status != Status.NICHT_BESTANDEN) {
-            if (versuch != null) {
-                throw new FieldValidationException("attempt",
-                        "attempt wird nur bei NICHT_BESTANDEN angegeben.");
-            }
-            return;
-        }
+    /**
+     * Prüft {@code attempt} und bestimmt die zu speichernde Versuchszahl (1–4).
+     *
+     * <p>Bei {@link Status#NICHT_BESTANDEN} ist {@code attempt} Pflicht. Bei
+     * {@link Status#BESTANDEN} und {@link Status#BELEGT} ist es optional: fehlt es,
+     * gilt bei einer neuen Leistung {@code 1}, bei einer bestehenden der gespeicherte
+     * Wert. Angegebene Werte müssen zwischen 1 und 4 liegen und dürfen nicht kleiner
+     * sein als der bereits gespeicherte Wert.
+     */
+    private int pruefeVersuch(Status status, Integer versuch, Leistung bestehend) {
         if (versuch == null) {
-            throw new FieldValidationException("attempt",
-                    "Bei NICHT_BESTANDEN ist anzugeben, im wievielten Versuch.");
+            if (status == Status.NICHT_BESTANDEN) {
+                throw new FieldValidationException("attempt",
+                        "Bei NICHT_BESTANDEN ist anzugeben, im wievielten Versuch.");
+            }
+            return bestehend != null ? bestehend.getAnzahlVersuche() : MIN_VERSUCH;
         }
         if (versuch < MIN_VERSUCH || versuch > MAX_VERSUCH) {
             throw new FieldValidationException("attempt",
                     "Es gibt höchstens " + MAX_VERSUCH + " Versuche (1–" + MAX_VERSUCH + ").");
         }
+        if (bestehend != null && versuch < bestehend.getAnzahlVersuche()) {
+            throw new FieldValidationException("attempt",
+                    "Die Versuchszahl darf nicht kleiner sein als die bisher gespeicherte ("
+                            + bestehend.getAnzahlVersuche() + ").");
+        }
+        return versuch;
     }
 
     /**

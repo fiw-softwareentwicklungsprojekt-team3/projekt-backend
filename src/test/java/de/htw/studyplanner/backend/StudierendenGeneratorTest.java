@@ -127,6 +127,12 @@ class StudierendenGeneratorTest {
     }
 
     @Test
+    void keineLeistungHatNullVersuche() {
+        assertThat(zaehle("SELECT count(*) FROM leistung WHERE anzahl_versuche = 0"))
+                .isZero();
+    }
+
+    @Test
     void wiederholungenStehenInDerSelbenZeile() {
         // Eine Person hat je Modul höchstens eine Zeile; dafür sorgt bereits
         // uq_leistung_nutzende_modul. Hier wird geprüft, dass es überhaupt

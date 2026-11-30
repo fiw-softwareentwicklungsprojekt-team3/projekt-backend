@@ -270,11 +270,11 @@ Eindeutig über (`nutzende_id`, `modul_code`).
 | semester_id | INTEGER | FK → semester | kann NULL sein, z. B. bei anerkannten Leistungen |
 | status | VARCHAR(15) | | `BELEGT`, `BESTANDEN`, `NICHT_BESTANDEN` |
 | note | NUMERIC(2,1) | | nur 1,0 / 1,3 / 1,7 / 2,0 / 2,3 / 2,7 / 3,0 / 3,3 / 3,7 / 4,0 / 5,0 (RStPO §17 Abs. 1). Bei `BELEGT` leer, bei `BESTANDEN` höchstens 4,0, bei `benotet = false` immer leer |
-| anzahl_versuche | SMALLINT | | Anzahl der Prüfungsversuche, mindestens 0, höchstens 4 |
+| anzahl_versuche | SMALLINT | | Gesamtzahl aller bisherigen Versuche einschließlich des aktuellen (1–4), bei allen Status (auch `BELEGT` und `BESTANDEN`) |
 
 Eindeutig über (`nutzende_id`, `modul_code`). Die erlaubten Noten prüft ein CHECK-Constraint in der Datenbank.
 
-**Wiederholung einer Prüfung.** Es gibt weiter nur eine Zeile pro Modul und Person. Bei einer Wiederholung wird diese Zeile aktualisiert: `status`, `note` und `semester_id` bekommen die neuen Werte, und `anzahl_versuche` wird um 1 erhöht. Das passt zur RStPO §18 Abs. 1: Das Ergebnis der Wiederholung ersetzt die alte Note. Laut RStPO §18 Abs. 3 gibt es höchstens drei Versuche, einen vierten nur nach einer Studienfachberatung. Danach ist das Modul endgültig nicht bestanden. Mit `anzahl_versuche` kann die App deshalb warnen, z. B. „Achtung, das ist dein letzter Versuch“. Wann die einzelnen Versuche waren, wird nicht gespeichert.
+**Wiederholung einer Prüfung.** Es gibt weiter nur eine Zeile pro Modul und Person. Jede angelegte Leistung startet mit `anzahl_versuche = 1` (auch `BELEGT` und im 1. Versuch `BESTANDEN`). Bei einer Wiederholung wird diese Zeile aktualisiert: `status`, `note` und `semester_id` bekommen die neuen Werte, und `anzahl_versuche` zählt auf den aktuellen Versuch hoch (bis 4, darf nicht kleiner werden). Das passt zur RStPO §18 Abs. 1: Das Ergebnis der Wiederholung ersetzt die alte Note. Laut RStPO §18 Abs. 3 gibt es höchstens drei Versuche, einen vierten nur nach einer Studienfachberatung. Danach ist das Modul endgültig nicht bestanden. Mit `anzahl_versuche` kann die App deshalb warnen, z. B. „Achtung, das ist dein letzter Versuch“. Wann die einzelnen Versuche waren, wird nicht gespeichert.
 
 **Anerkannte Leistungen.** Leistungen aus einem anderen Studiengang oder aus dem Mobilitätssemester (StuPO §7 Abs. 5) werden wie normale Leistungen mit `BESTANDEN` eingetragen. Ein eigener Status ist nicht nötig. Wird eine unbenotete Leistung für ein benotetes Modul anerkannt, ist die Note 4,0 (RStPO §32 Abs. 3). `semester_id` darf dabei leer bleiben, falls das Semester nicht bekannt ist.
 
@@ -289,7 +289,7 @@ Diese Bedingungen sichern die Daten zusätzlich ab:
 | voraussetzung | Keine doppelten Zeilen: eindeutig über (`modul_code`, `art`, `vorausgesetzt_modul_code`, `min_lp`) | UNIQUE |
 | studierende | Das Startsemester ist ein Wintersemester (StuPO §8 Abs. 1) | Service |
 | plan_eintrag | Das geplante Semester liegt nicht vor dem Startsemester | Service |
-| leistung | `note` nur mit erlaubten Werten, bei `BELEGT` und bei `benotet = false` leer | CHECK bzw. Service |
+| leistung | `note` nur mit erlaubten Werten, bei `BELEGT` und bei `benotet = false` leer; `anzahl_versuche` zwischen 1 und 4 und nicht abnehmend | CHECK bzw. Service |
 
 ## 4. Beziehungen und Kardinalitäten
 
@@ -600,7 +600,7 @@ Alle Punkte sind im Team entschieden und, soweit sie die Datenbank betreffen, in
 | E2 | Wann gilt eine notwendige Voraussetzung als erfüllt, und was passiert dann | bestanden **oder** in einem früheren Semester geplant und nicht `NICHT_BESTANDEN`. Es zählt das Ergebnis, nicht das Datum, weil Noten oft erst nach Semesterbeginn kommen (RStPO §16 Abs. 5, §17 Abs. 7). „Erfüllt ja/nein“ wird berechnet, nicht gespeichert.<br>**Speichern wird nie blockiert:** Der Plan lässt sich auch mit nicht erfüllter NV sichern, das Backend liefert die Verstöße mit und das Frontend zeigt das Modul grau mit Meldung. Sonst könnten Studierende während der Belegung nicht weiterplanen, solange nur die Note fehlt |
 | E3 | Zeitslots und Gruppen (`CourseOffering`, `CourseGroup`, `Meeting`) | weglassen. **Zeitüberschneidungen sind nicht im Projektumfang**, geprüft werden nur die Voraussetzungen aus der StuPO (Folie 29). Das Modell bleibt bei 9 Tabellen |
 | E4 | `StuPO` als eigene Tabelle | weglassen, Modell gilt für StuPO 2024 |
-| E5 | Fehlversuche (`ModuleAttempt` im Ticket) | keine eigene Tabelle, `leistung` hat eine Zeile pro Modul (RStPO §18 Abs. 1: Die Wiederholung ersetzt die alte Note). Neu: Zähler `anzahl_versuche` (0–4) für Warnungen vor dem letzten Versuch (RStPO §18 Abs. 3) |
+| E5 | Fehlversuche (`ModuleAttempt` im Ticket) | keine eigene Tabelle, `leistung` hat eine Zeile pro Modul (RStPO §18 Abs. 1: Die Wiederholung ersetzt die alte Note). Zähler `anzahl_versuche` (1–4) speichert einheitlich in Generator und API alle bisherigen Versuche inkl. des aktuellen (auch bei `BELEGT` und `BESTANDEN`), u. a. für Wiederholungsstatistik und Warnungen vor dem letzten Versuch (RStPO §18 Abs. 3) |
 | E6 | Sprachvarianten laut StuPO-Anlage 5 (B63 + B64 als ein 4-LP-Modul) | in v1 nicht modelliert. Eine zweite Fremdsprache oder vertiefte Sprache bei B63/B64 wird über `kurs_code` eingetragen |
 | E7 | Namen in Tabellen und Klassen | Deutsch wie in der Skizze, das Ticket nennt englische Namen |
 | E8 | Gendergerechte Sprache | Texte nutzen Unterstrich-Formen oder neutrale Begriffe wie in den Projektfolien (Professor_in, Studierende, Personen im Team). Technische Bezeichner sind ebenfalls neutral: Tabelle `nutzende`, Rollenwerte `STUDIERENDE` und `PROFESSOR_IN` |
