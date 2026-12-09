@@ -30,6 +30,7 @@ import de.htw.studyplanner.backend.TestcontainersConfiguration;
 import de.htw.studyplanner.backend.model.Leistung;
 import de.htw.studyplanner.backend.model.Modul;
 import de.htw.studyplanner.backend.model.Nutzende;
+import de.htw.studyplanner.backend.model.PlanEintrag;
 import de.htw.studyplanner.backend.model.Rolle;
 import de.htw.studyplanner.backend.model.Semester;
 import de.htw.studyplanner.backend.model.SemesterArt;
@@ -38,6 +39,7 @@ import de.htw.studyplanner.backend.model.Studierende;
 import de.htw.studyplanner.backend.repository.LeistungRepository;
 import de.htw.studyplanner.backend.repository.ModulRepository;
 import de.htw.studyplanner.backend.repository.NutzendeRepository;
+import de.htw.studyplanner.backend.repository.PlanEintragRepository;
 import de.htw.studyplanner.backend.repository.SemesterRepository;
 import de.htw.studyplanner.backend.repository.StudierendeRepository;
 import de.htw.studyplanner.backend.security.JwtService;
@@ -84,6 +86,9 @@ class ProgressApiTest {
 
     @Autowired
     private ModulRepository modulRepository;
+
+    @Autowired
+    private PlanEintragRepository planEintragRepository;
 
     @Autowired
     private JwtService jwtService;
@@ -135,6 +140,17 @@ class ProgressApiTest {
         });
     }
 
+    /** Legt einen Planeintrag direkt über das Repository an. */
+    private void planen(Konto konto, String moduleCode, int jahr, SemesterArt art) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            Studierende studierende = studierendeRepository.findById(konto.id()).orElseThrow();
+            Modul modul = modulRepository.findById(moduleCode).orElseThrow();
+            Semester semester = semesterRepository.findByJahrAndArt(jahr, art)
+                    .orElseGet(() -> semesterRepository.save(new Semester(jahr, art)));
+            planEintragRepository.save(new PlanEintrag(studierende, modul, semester));
+        });
+    }
+
     /** Ruft {@code GET /api/progress} auf, erwartet 200 und liefert die Antwort als JSON. */
     private JsonNode fortschritt(Konto konto) throws Exception {
         String json = mockMvc.perform(get("/api/progress").header("Authorization", konto.token()))
@@ -172,6 +188,7 @@ class ProgressApiTest {
         JsonNode antwort = fortschritt(neueStudierende());
 
         assertThat(antwort.get("earnedLp").asInt()).isZero();
+        assertThat(antwort.get("plannedLp").asInt()).isZero();
         assertThat(antwort.get("totalLp").asInt()).isEqualTo(180);
         assertThat(antwort.get("progressPercent").asDouble()).isZero();
         assertThat(antwort.get("averageGrade").isNull()).isTrue();
@@ -191,6 +208,33 @@ class ProgressApiTest {
         assertThat(b11.get("resultStatus").isNull()).isTrue();
         assertThat(b11.get("locked").asBoolean()).isFalse();
         assertThat(gruende(antwort, "B11")).isEmpty();
+    }
+
+    @Test
+    void geplanteModule_zeigenSemesterUndZaehlenInPlannedLp() throws Exception {
+        Konto konto = neueStudierende();
+        planen(konto, "B11", 2027, SemesterArt.SS);
+        planen(konto, "B12", 2027, SemesterArt.WS);
+
+        JsonNode antwort = fortschritt(konto);
+
+        assertThat(antwort.get("plannedLp").asInt()).isEqualTo(11);
+        assertThat(antwort.get("earnedLp").asInt()).isZero();
+        assertThat(offenesModul(antwort, "B11").get("plannedSemester").asText()).isEqualTo("SS 2027");
+        assertThat(offenesModul(antwort, "B12").get("plannedSemester").asText()).isEqualTo("WS 2027");
+        assertThat(offenesModul(antwort, "B13").get("plannedSemester").isNull()).isTrue();
+    }
+
+    @Test
+    void bestandenesModulImPlan_zaehltNichtInPlannedLp() throws Exception {
+        Konto konto = neueStudierende();
+        planen(konto, "B11", 2027, SemesterArt.SS);
+        bestanden(konto, List.of("B11"));
+
+        JsonNode antwort = fortschritt(konto);
+
+        assertThat(antwort.get("plannedLp").asInt()).isZero();
+        assertThat(offenesModul(antwort, "B11")).isNull();
     }
 
     @Test

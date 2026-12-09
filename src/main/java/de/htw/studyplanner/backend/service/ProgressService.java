@@ -22,17 +22,21 @@ import de.htw.studyplanner.backend.exception.UnauthorizedException;
 import de.htw.studyplanner.backend.model.Leistung;
 import de.htw.studyplanner.backend.model.Modul;
 import de.htw.studyplanner.backend.model.ModulArt;
+import de.htw.studyplanner.backend.model.PlanEintrag;
 import de.htw.studyplanner.backend.model.Studierende;
 import de.htw.studyplanner.backend.model.Voraussetzung;
 import de.htw.studyplanner.backend.model.VoraussetzungsArt;
 import de.htw.studyplanner.backend.repository.LeistungRepository;
 import de.htw.studyplanner.backend.repository.ModulRepository;
+import de.htw.studyplanner.backend.repository.PlanEintragRepository;
 import de.htw.studyplanner.backend.repository.StudierendeRepository;
 import de.htw.studyplanner.backend.repository.VoraussetzungRepository;
 import de.htw.studyplanner.backend.security.AktuellePerson;
 
 /**
  * Fortschritts-Übersicht der angemeldeten Person (US-58).
+ * <p>Erreichte LP und Sperren zählen nur Leistungen. Der Plan wird nur angezeigt
+ * (plannedSemester, plannedLp).
  *
  * <p>Es zählen nur Leistungen, nicht der Plan. Ein Pflichtmodul ist gesperrt, wenn eine
  * notwendige Voraussetzung nicht bestanden ist oder die LP unter {@code min_lp − toleranz_lp}
@@ -54,6 +58,7 @@ public class ProgressService {
     private final VoraussetzungRepository voraussetzungRepository;
     private final PlanPruefer planPruefer;
     private final BachelorarbeitPruefer bachelorarbeitPruefer;
+    private final PlanEintragRepository planEintragRepository;
 
     /**
      * Erstellt den Service.
@@ -64,19 +69,22 @@ public class ProgressService {
      * @param voraussetzungRepository Zugriff auf die Voraussetzungen
      * @param planPruefer             prüft eine einzelne Voraussetzung
      * @param bachelorarbeitPruefer   bestimmt die Stufe der Zulassung zur Bachelorarbeit
+     * @param planEintragRepository   Zugriff auf den Plan
      */
     public ProgressService(StudierendeRepository studierendeRepository,
                            LeistungRepository leistungRepository,
                            ModulRepository modulRepository,
                            VoraussetzungRepository voraussetzungRepository,
                            PlanPruefer planPruefer,
-                           BachelorarbeitPruefer bachelorarbeitPruefer) {
+                           BachelorarbeitPruefer bachelorarbeitPruefer,
+                           PlanEintragRepository planEintragRepository) {
         this.studierendeRepository = studierendeRepository;
         this.leistungRepository = leistungRepository;
         this.modulRepository = modulRepository;
         this.voraussetzungRepository = voraussetzungRepository;
         this.planPruefer = planPruefer;
         this.bachelorarbeitPruefer = bachelorarbeitPruefer;
+        this.planEintragRepository = planEintragRepository;
     }
 
     /**
@@ -98,15 +106,24 @@ public class ProgressService {
         Map<String, List<Voraussetzung>> notwendigNachModul = voraussetzungRepository.findAll(Sort.by("id")).stream()
                 .filter(v -> v.getArt() == VoraussetzungsArt.NOTWENDIG)
                 .collect(Collectors.groupingBy(v -> v.getModul().getCode()));
+        // Plan der Person: Modulcode → Planeintrag (ein Modul steht höchstens einmal im Plan).
+        Map<String, PlanEintrag> planNachModul = planEintragRepository
+                .findPlanMitDetails(studierende.getNutzendeId()).stream()
+                .collect(Collectors.toMap(e -> e.getModul().getCode(), Function.identity()));
 
         int earnedLp = LpRechner.bestandeneLp(leistungNachModul.values());
+        // Geplante LP: Module im Plan, die noch nicht bestanden sind.
+        int plannedLp = planNachModul.values().stream()
+                .filter(e -> !bestanden(e.getModul().getCode(), leistungNachModul))
+                .mapToInt(e -> e.getModul().getLp())
+                .sum();
 
         List<OpenModuleDto> offen = module.stream()
                 .filter(m -> m.getArt() == ModulArt.P)
                 .filter(m -> !bestanden(m.getCode(), leistungNachModul))
                 .sorted(STUDIENPLAN_REIHENFOLGE)
                 .map(m -> zuOffenemModul(m, sperrgruende(m.getCode(), notwendigNachModul, leistungNachModul, earnedLp),
-                        leistungNachModul.get(m.getCode())))
+                        leistungNachModul.get(m.getCode()), planNachModul.get(m.getCode())))
                 .toList();
 
         BachelorarbeitPruefer.Stufe bachelorarbeit = bachelorarbeitPruefer.stufe(
@@ -115,6 +132,7 @@ public class ProgressService {
 
         return new ProgressResponse(
                 earnedLp,
+                plannedLp,
                 LpRechner.GESAMT_LP,
                 LpRechner.fortschrittProzent(earnedLp),
                 notenschnitt(leistungNachModul.values()),
@@ -185,7 +203,7 @@ public class ProgressService {
     }
 
     /** Baut den Eintrag für ein offenes Pflichtmodul. */
-    private static OpenModuleDto zuOffenemModul(Modul modul, List<String> gruende, Leistung leistung) {
+    private static OpenModuleDto zuOffenemModul(Modul modul, List<String> gruende, Leistung leistung, PlanEintrag eintrag) {        
         return new OpenModuleDto(
                 modul.getCode(),
                 modul.getBezeichnung(),
@@ -193,7 +211,8 @@ public class ProgressService {
                 modul.getLp(),
                 leistung == null ? null : leistung.getStatus(),
                 !gruende.isEmpty(),
-                gruende);
+                gruende,
+                eintrag == null ? null : eintrag.getSemester().label());
     }
 
     /** Hat die Person das Modul bestanden? */
