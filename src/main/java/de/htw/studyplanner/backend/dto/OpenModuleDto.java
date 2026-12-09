@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param resultStatus        aktueller Stand der Leistung: BELEGT, NICHT_BESTANDEN oder {@code null}
  * @param locked              {@code true}, wenn eine notwendige Voraussetzung nicht erfüllt ist
  * @param lockReasons         Gründe für die Sperre, leer wenn das Modul frei ist
+ * @param plannedSemester     Semester im Plan, z. B. "SS 2027"; {@code null}, wenn nicht geplant
  */
 @Schema(description = "Noch nicht bestandenes Pflichtmodul")
 public record OpenModuleDto(
@@ -26,5 +27,7 @@ public record OpenModuleDto(
                 nullable = true, example = "BELEGT") Status resultStatus,
         @Schema(description = "Gesperrt, weil eine notwendige Voraussetzung fehlt") boolean locked,
         @Schema(description = "Warum das Modul gesperrt ist", example = "[\"Programmierung 1 fehlt noch\"]")
-        List<String> lockReasons) {
+        List<String> lockReasons,
+        @Schema(description = "Geplantes Semester, null wenn nicht im Plan",
+                nullable = true, example = "SS 2027") String plannedSemester) {
 }

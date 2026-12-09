@@ -45,11 +45,13 @@ public class ProgressController {
     @GetMapping
     @Operation(summary = "Eigenen Fortschritt abrufen",
             description = """
-                    Es zählen nur Leistungen, nicht der Plan.
+                    Erreichte LP und Sperren zählen nur Leistungen. Der Plan wird nur angezeigt.
                     earnedLp: Summe der LP aller BESTANDEN-Leistungen, progressPercent bezogen auf 180 LP.
                     averageGrade: LP-gewichteter Schnitt der benoteten BESTANDEN-Leistungen (B43 zählt nicht),
                     auf eine Nachkommastelle abgeschnitten; null, wenn es noch keine Note gibt.
+                    plannedLp: LP der geplanten Module, die noch nicht bestanden sind.
                     openModules: alle Pflichtmodule (art = P), die nicht bestanden sind, nach Fachsemester und Code.
+                    plannedSemester (je offenes Modul): Semester im Plan, z. B. "SS 2027"; null, wenn nicht geplant.
                     locked: eine notwendige Voraussetzung ist nicht bestanden oder die LP liegen unter
                     min_lp − toleranz_lp.
                     bachelorThesisEligible: Sem. 1–3 bestanden und mindestens 151 LP (regulär).
@@ -61,6 +63,7 @@ public class ProgressController {
                     examples = @ExampleObject(name = "B12–B15 bestanden, B11 nicht bestanden", value = """
                             {
                               "earnedLp": 20,
+                              "plannedLp": 10,
                               "totalLp": 180,
                               "progressPercent": 11.1,
                               "averageGrade": 2.3,
@@ -74,7 +77,8 @@ public class ProgressController {
                                   "lp": 6,
                                   "resultStatus": "NICHT_BESTANDEN",
                                   "locked": false,
-                                  "lockReasons": []
+                                  "lockReasons": [],
+                                  "plannedSemester": null
                                 },
                                 {
                                   "moduleCode": "B34",
@@ -83,7 +87,8 @@ public class ProgressController {
                                   "lp": 10,
                                   "resultStatus": null,
                                   "locked": true,
-                                  "lockReasons": ["Programmierung 1 fehlt noch"]
+                                  "lockReasons": ["Programmierung 1 fehlt noch"],
+                                  "plannedSemester": "SS 2027"
                                 },
                                 {
                                   "moduleCode": "B43",
@@ -92,7 +97,8 @@ public class ProgressController {
                                   "lp": 20,
                                   "resultStatus": null,
                                   "locked": true,
-                                  "lockReasons": ["Mindestens 60 LP nötig, du hast 20 LP"]
+                                  "lockReasons": ["Mindestens 60 LP nötig, du hast 20 LP"],
+                                  "plannedSemester": null
                                 }
                               ]
                             }""")))
