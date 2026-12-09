@@ -292,11 +292,55 @@ class ProgressApiTest {
         // Schnitt: (6·1,3 + 5·2,7 + 5·4,0) / 16 = 41,3 / 16 = 2,58125 → abgeschnitten 2,5
         // (gerundet wäre es 2,6). B43 hat keine Note, B15 ist nicht bestanden.
         assertThat(antwort.get("averageGrade").decimalValue()).isEqualByComparingTo("2.5");
+        // Für die Abschlussnote zählt nur X1: B11–B13 sind 1. Semester, B43 ist unbenotet.
+        assertThat(antwort.get("finalGradeAverage").isNull()).isTrue();
+        assertThat(antwort.get("finalGrade").isNull()).isTrue();
 
         assertThat(offeneCodes(antwort)).doesNotContain("B11", "B12", "B13", "B43").contains("B15");
         assertThat(offenesModul(antwort, "B15").get("resultStatus").asText()).isEqualTo("NICHT_BESTANDEN");
         // B11 ist bestanden: B34 ist jetzt frei.
         assertThat(offenesModul(antwort, "B34").get("locked").asBoolean()).isFalse();
+    }
+
+    @Test
+    void schnittFuerAbschlussnote_ohneErstesSemesterUndBachelorarbeit() throws Exception {
+        Konto konto = neueStudierende();
+        leistung(konto, "B11", """
+                { "status": "BESTANDEN", "grade": 1.0 }""");   // 6 LP, 1. Semester: nicht in X1
+        leistung(konto, "B21", """
+                { "status": "BESTANDEN", "grade": 1.7 }""");   // 5 LP
+        leistung(konto, "B22", """
+                { "status": "BESTANDEN", "grade": 2.3 }""");   // 6 LP
+        leistung(konto, "B66", """
+                { "status": "BESTANDEN", "grade": 4.0 }""");   // 12 LP, Bachelorarbeit (X2): nicht in X1
+
+        JsonNode antwort = fortschritt(konto);
+
+        // Alle Module: (6·1,0 + 5·1,7 + 6·2,3 + 12·4,0) / 29 = 76,3 / 29 = 2,63… → abgeschnitten 2,6
+        assertThat(antwort.get("averageGrade").decimalValue()).isEqualByComparingTo("2.6");
+        // Nur X1 (StuPO § 15): (5·1,7 + 6·2,3) / 11 = 22,3 / 11 = 2,027… → nach zwei Stellen abgeschnitten 2,02
+        assertThat(antwort.get("finalGradeAverage").decimalValue()).isEqualByComparingTo("2.02");
+        // Ohne Note für das Kolloquium (B65) gibt es noch keine Gesamtnote.
+        assertThat(antwort.get("finalGrade").isNull()).isTrue();
+    }
+
+    @Test
+    void gesamtnote_mitBachelorarbeitUndKolloquium() throws Exception {
+        Konto konto = neueStudierende();
+        leistung(konto, "B21", """
+                { "status": "BESTANDEN", "grade": 1.7 }""");   // 5 LP
+        leistung(konto, "B22", """
+                { "status": "BESTANDEN", "grade": 2.3 }""");   // 6 LP
+        leistung(konto, "B66", """
+                { "status": "BESTANDEN", "grade": 1.3 }""");   // Bachelorarbeit (X2)
+        leistung(konto, "B65", """
+                { "status": "BESTANDEN", "grade": 1.0 }""");   // Kolloquium (X3)
+
+        JsonNode antwort = fortschritt(konto);
+
+        // X1 = 2,02 (siehe oben); X = 0,75·2,02 + 0,15·1,3 + 0,10·1,0 = 1,515 + 0,195 + 0,1 = 1,81 → 1,8
+        assertThat(antwort.get("finalGradeAverage").decimalValue()).isEqualByComparingTo("2.02");
+        assertThat(antwort.get("finalGrade").decimalValue()).isEqualByComparingTo("1.8");
     }
 
     @Test
@@ -310,6 +354,7 @@ class ProgressApiTest {
         assertThat(antwort.get("earnedLp").asInt()).isEqualTo(20);
         assertThat(antwort.get("progressPercent").asDouble()).isEqualTo(11.1);
         assertThat(antwort.get("averageGrade").isNull()).isTrue();
+        assertThat(antwort.get("finalGradeAverage").isNull()).isTrue();
     }
 
     @Test

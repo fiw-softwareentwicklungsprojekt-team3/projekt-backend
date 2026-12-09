@@ -49,6 +49,10 @@ public class ProgressController {
                     earnedLp: Summe der LP aller BESTANDEN-Leistungen, progressPercent bezogen auf 180 LP.
                     averageGrade: LP-gewichteter Schnitt der benoteten BESTANDEN-Leistungen (B43 zählt nicht),
                     auf eine Nachkommastelle abgeschnitten; null, wenn es noch keine Note gibt.
+                    finalGradeAverage: Größe X1 der Gesamtnote (StuPO § 15): LP-gewichteter Schnitt der 23 Module
+                    aus § 15 (ohne B11–B16, B43, B65, B66), nach zwei Nachkommastellen abgeschnitten.
+                    finalGrade: Gesamtnote X = 0,75·X1 + 0,15·X2 (Bachelorarbeit) + 0,10·X3 (Kolloquium),
+                    abgeschnitten nach zwei, gerundet auf eine Nachkommastelle; null ohne Note für B66 oder B65.
                     plannedLp: LP der geplanten Module, die noch nicht bestanden sind.
                     openModules: alle Pflichtmodule (art = P), die nicht bestanden sind, nach Fachsemester und Code.
                     plannedSemester (je offenes Modul): Semester im Plan, z. B. "SS 2027"; null, wenn nicht geplant.
@@ -67,6 +71,8 @@ public class ProgressController {
                               "totalLp": 180,
                               "progressPercent": 11.1,
                               "averageGrade": 2.3,
+                              "finalGradeAverage": null,
+                              "finalGrade": null,
                               "bachelorThesisEligible": false,
                               "bachelorThesisNeedsApproval": false,
                               "openModules": [
