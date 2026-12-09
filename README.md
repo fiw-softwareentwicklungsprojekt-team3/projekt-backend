@@ -59,8 +59,11 @@ docker compose down -v
 
 ## Anwendung lokal starten (ohne Docker für Backend)
 
-Öffne ein Terminal im `backend`-Ordner und führe aus:
-`./mvnw spring-boot:run`
+Starte zuerst nur die Datenbank, damit Compose nicht zusätzlich Backend und Frontend startet:
+```bash
+docker compose up -d db
+./mvnw spring-boot:run
+```
 
 ## API Dokumentation
 Sobald der Server läuft:
@@ -103,7 +106,7 @@ Voraussetzung: Docker Desktop läuft.
 
 ```bash
 cp .env.example .env
-docker compose up -d
+docker compose up -d db
 ./mvnw spring-boot:run
 ```
 

@@ -13,7 +13,7 @@ Voraussetzung: [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 
 ```bash
 cp .env.example .env          # einmalig, danach Passwort in .env ändern
-docker compose up -d          # startet PostgreSQL auf localhost:5432
+docker compose up -d db       # startet nur PostgreSQL auf localhost:5432
 ./mvnw spring-boot:run        # startet die App, Flyway legt die Tabellen an
 ```
 
@@ -64,7 +64,7 @@ Noten. Echte Daten gibt es nicht, deshalb erzeugt ein Generator sie.
 **Aufruf:**
 
 ```
-docker compose up -d
+docker compose up -d db
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=generator
 ```
 
