@@ -8,7 +8,56 @@
 
 Dieses Projekt nutzt Java 21 und Spring Boot 3.3.4.
 
-## Anwendung lokal starten
+## Ganze App mit Docker starten (empfohlen)
+
+### Voraussetzungen
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (inkl. `docker compose`)
+- Git
+
+### 1. Beide Repositories nebeneinander klonen
+```bash
+git clone https://github.com/fiw-softwareentwicklungsprojekt-team3/projekt-backend.git
+git clone https://github.com/fiw-softwareentwicklungsprojekt-team3/projekt-frontend.git
+```
+
+### 2. Umgebungsvariablen anlegen
+```bash
+cd projekt-backend
+cp .env.example .env
+```
+*(Optional in `.env` `DB_PASSWORD` und `JWT_SECRET` anpassen – `JWT_SECRET` muss mindestens 32 Zeichen lang sein.)*
+
+### 3. Datenbank, Backend und Frontend starten
+```bash
+docker compose up -d --build
+```
+
+Danach sind erreichbar:
+- **App (Frontend):** [http://localhost:4200](http://localhost:4200)
+- **Swagger-UI (Backend API):** [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)
+- **OpenAPI JSON:** [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
+
+Beim Start laufen automatisch:
+- **Flyway-Migrationen**
+- Profil `generator`: legt synthetische Studierende für das Professor:innen-Dashboard an
+- Profil `einladungscode`: erzeugt einen Einladungscode für die Professor:innen-Registrierung
+
+> Die Profile lassen sich über `SPRING_PROFILES_ACTIVE` steuern (Standard: `generator,einladungscode`).
+
+### 4. Einladungscode für Professor:innen auslesen
+```bash
+docker compose logs backend
+```
+Im Log erscheint ein Block `--- Neue Einladungscodes (nur jetzt sichtbar, nicht ins Repo!) ---` mit dem Code und Ablaufdatum.
+
+### 5. App stoppen
+```bash
+docker compose down
+# Mit Löschen der Datenbank-Daten (kompletter Neustart):
+docker compose down -v
+```
+
+## Anwendung lokal starten (ohne Docker für Backend)
 
 Öffne ein Terminal im `backend`-Ordner und führe aus:
 `./mvnw spring-boot:run`
