@@ -114,6 +114,31 @@ Details, HTW-Server und Regeln für Migrationen: [docs/datenbank.md](docs/datenb
 
 Einladungscodes für Professor:innen anlegen: [docs/einladungscodes.md](docs/einladungscodes.md)
 
+## Demo-Zugänge zum Ausprobieren (Profil `demo`)
+
+Mit dem Spring-Profil `demo` werden beim Start drei feste Demo-Konten angelegt (idempotent, mit `is_synthetic = false`, sodass der Studierendengenerator sie nicht löscht):
+
+| Rolle | E-Mail | Demo-Passwort | Beschreibung |
+|---|---|---|---|
+| Studierende (im Studium) | `demo.studierende@student.htw-berlin.de` | `DemoStudierende2026!` | Leistungen inkl. `NICHT_BESTANDEN` (`B22`, 2 Versuche), gesperrte Module (`B56`, `B66`), Plan mit Überlast (`WS 2026` > 30 LP) und Voraussetzungs-Verstoß (`B56`), sowie offene ungeplante Module (`B63`, `B64`, `B65`) |
+| Erstsemester | `demo.ersti@student.htw-berlin.de` | `DemoErsti2026!` | Startsemester `WS 2026`, ohne Leistungen und ohne Plan |
+| Professor:in | `demo.prof@htw-berlin.de` | `DemoProf2026!` | Direkt angelegt (ohne Einladungscode); sieht die generierten Kohorten (`2021–2025`) |
+
+> **Hinweis:** Das sind reine Demo-Passwörter zum lokalen Ausprobieren, keine echten Zugangsdaten.
+
+**Lokal mit Demo-Daten und Kohorten starten:**
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=generator,demo
+```
+
+**Mit Docker Compose:**
+In `.env` (oder als Umgebungsvariable) `SPRING_PROFILES_ACTIVE=generator,einladungscode,demo` setzen.
+
+**Demo in den Ausgangszustand zurücksetzen:**
+```bash
+docker compose down -v && docker compose up
+```
+
 ## Testabdeckung
 
 Die Testabdeckung wird mit JaCoCo geprüft. Für das Projekt gilt eine
