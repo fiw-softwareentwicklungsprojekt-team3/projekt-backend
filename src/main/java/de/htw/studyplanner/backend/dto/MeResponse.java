@@ -27,6 +27,14 @@ public record MeResponse(
 
         @Schema(description = "Startsemester der Studierenden, bei PROFESSOR_IN null",
                 example = "WS 2026", nullable = true)
-        String startSemester
+        String startSemester,
+
+        @Schema(description = "Wirksame LP-Grenze pro Semester, bei Studierenden mindestens 15 und höchstens 35",
+                example = "30", nullable = true)
+        Integer maxLpPerSemester,
+
+        @Schema(description = "true, wenn die Studierende eine persönliche LP-Grenze gesetzt hat",
+                example = "false")
+        boolean maxLpPerSemesterCustom
 ) {
 }

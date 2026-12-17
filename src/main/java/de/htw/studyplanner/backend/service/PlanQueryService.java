@@ -95,6 +95,9 @@ public class PlanQueryService {
         // Zuerst laden: So liegen Modul, Semester und Wahlangebot schon im
         // Persistenzkontext, wenn der PlanPruefer den Plan erneut liest.
         List<PlanEintrag> eintraege = planEintragRepository.findPlanMitDetails(personId);
+        int wirksamesMaxLp = studierende.getMaxLpProSemester() != null
+                ? studierende.getMaxLpProSemester()
+                : maxLpPerSemester;
 
         Map<String, List<PlanVerstoss>> verstoesseNachModul =
                 planPruefer.pruefe(studierende, LocalDate.now()).stream()
@@ -115,12 +118,12 @@ public class PlanQueryService {
                     .toList();
             int lp = dtos.stream().mapToInt(PlanEntryDto::lp).sum();
             int sws = gruppe.getValue().stream().mapToInt(e -> modulSws(e.getModul())).sum();
-            boolean lpLimitExceeded = lp > maxLpPerSemester;
+            boolean lpLimitExceeded = lp > wirksamesMaxLp;
             gesamtLp += lp;
             semester.add(new PlanSemesterDto(gruppe.getKey().label(), lp, sws, lpLimitExceeded, dtos));
         }
 
-        return new PlanResponse(studierende.getStartsemester().label(), gesamtLp, maxLpPerSemester, semester);
+        return new PlanResponse(studierende.getStartsemester().label(), gesamtLp, wirksamesMaxLp, semester);
     }
 
     /**

@@ -64,6 +64,9 @@ public class Studierende {
     @JoinColumn(name = "startsemester_id", nullable = false)
     private Semester startsemester;
 
+    @Column(name = "max_lp_pro_semester")
+    private Short maxLpProSemester;
+
     /**
      * JPA benötigt einen parameterlosen Konstruktor, damit Hibernate Instanzen beim
      * Laden aus der Datenbank erzeugen kann.
@@ -127,6 +130,14 @@ public class Studierende {
      */
     public void setStartsemester(Semester startsemester) {
         this.startsemester = startsemester;
+    }
+
+    public Short getMaxLpProSemester() {
+        return maxLpProSemester;
+    }
+
+    public void setMaxLpProSemester(Short maxLpProSemester) {
+        this.maxLpProSemester = maxLpProSemester;
     }
 
     @Override

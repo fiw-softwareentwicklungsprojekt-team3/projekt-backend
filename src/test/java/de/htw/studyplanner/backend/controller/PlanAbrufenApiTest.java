@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -225,6 +226,46 @@ class PlanAbrufenApiTest {
         planAbrufen(token)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.semesters[0].lp").value(31))
+                .andExpect(jsonPath("$.semesters[0].lpLimitExceeded").value(true));
+    }
+
+    @Test
+    void persoenlicheGrenzeSteuertLpWarnung() throws Exception {
+        String token = neueStudierende();
+
+        mockMvc.perform(put("/api/me")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"maxLpPerSemester": 20}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxLpPerSemester").value(20));
+
+        einplanen(token, "B34", "WS 2026", null); // 10 LP
+        einplanen(token, "B31", "WS 2026", null); // 5 LP
+        einplanen(token, "B15", "WS 2026", null); // 5 LP
+
+        planAbrufen(token)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxLpPerSemester").value(20))
+                .andExpect(jsonPath("$.semesters[0].lp").value(20))
+                .andExpect(jsonPath("$.semesters[0].lpLimitExceeded").value(false));
+
+        String warnungToken = neueStudierende();
+        mockMvc.perform(put("/api/me")
+                        .header("Authorization", warnungToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"maxLpPerSemester": 20}"""))
+                .andExpect(status().isOk());
+        einplanen(warnungToken, "B34", "WS 2026", null); // 10 LP
+        einplanen(warnungToken, "B31", "WS 2026", null); // 5 LP
+        einplanen(warnungToken, "B11", "WS 2026", null); // 6 LP
+
+        planAbrufen(warnungToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxLpPerSemester").value(20))
+                .andExpect(jsonPath("$.semesters[0].lp").value(21))
                 .andExpect(jsonPath("$.semesters[0].lpLimitExceeded").value(true));
     }
 
