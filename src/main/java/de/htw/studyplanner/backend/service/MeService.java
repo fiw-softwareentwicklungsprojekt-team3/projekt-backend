@@ -93,13 +93,13 @@ public class MeService {
     /**
      * Ändert die gesendeten Profilfelder der angemeldeten Studierenden.
      *
-     * <p>Nur Studierende können ihr Startsemester ändern.
+     * <p>Nur Studierende können ihr Profil ändern.
      *
      * <p>Das neue Startsemester darf nicht nach dem frühesten Planeintrag oder der
      * frühesten Leistung liegen, damit keine Einträge „vor dem Studium“ entstehen (E31).
      * Anerkannte Leistungen ohne Semester ({@code semester == null}) werden ignoriert.
      *
-     * @param request neues Startsemester im Format "WS JJJJ"
+     * @param request neues Startsemester ("WS JJJJ") und/oder LP-Grenze (15–35, {@code null} = Standard)
      * @return aktualisierte Kontodaten
      * @throws UnauthorizedException    wenn die Person nicht mehr existiert
      * @throws AccessDeniedException   wenn die Person keine Studierende ist

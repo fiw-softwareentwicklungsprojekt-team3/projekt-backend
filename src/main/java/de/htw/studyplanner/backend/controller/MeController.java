@@ -61,7 +61,7 @@ public class MeController {
             description = """
                     Liefert die Kontodaten der Person, der das Token gehört.
                     Die Person wird aus dem Token gelesen (Subject = nutzende_id),
-                    nie aus einem Parameter.                     Bei PROFESSOR_IN sind startSemester und maxLpPerSemester null.
+                    nie aus einem Parameter. Bei PROFESSOR_IN sind startSemester und maxLpPerSemester null.
                     Der Passwort-Hash ist nie Teil der Antwort.""")
     @ApiResponse(responseCode = "200", description = "Die angemeldete Person",
             content = @Content(mediaType = "application/json",

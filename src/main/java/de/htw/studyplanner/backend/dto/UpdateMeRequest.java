@@ -7,13 +7,11 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 
 /**
- * Body von {@code PUT /api/me}: Startsemester der angemeldeten Studierenden ändern.
+ * Body von {@code PUT /api/me}: ändert Startsemester und/oder die persönliche LP-Grenze.
  *
- * <p>Nur Studierende können ihr Startsemester ändern; Professor_innen haben keins.
- * Das Format muss exakt {@code WS JJJJ} entsprechen, da Studierende laut Prüfungsordnung
- * nur im Wintersemester beginnen dürfen.
- *
- * @param startSemester neues Startsemester im Format "WS JJJJ"
+ * <p>Nur gesendete Felder werden geändert. Das Startsemester muss exakt {@code WS JJJJ}
+ * entsprechen, da Studierende laut Prüfungsordnung nur im Wintersemester beginnen dürfen.
+ * Die LP-Grenze liegt zwischen 15 und 35; {@code null} setzt sie auf den Standard zurück.
  */
 @Schema(description = "Anfrage zum Ändern des Profils")
 public class UpdateMeRequest {
