@@ -2,14 +2,26 @@ package de.htw.studyplanner.backend.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.htw.studyplanner.backend.dto.ApiFieldError;
+import de.htw.studyplanner.backend.dto.ResultImportAction;
+import de.htw.studyplanner.backend.dto.ResultImportItemRequest;
+import de.htw.studyplanner.backend.dto.ResultImportItemResponse;
+import de.htw.studyplanner.backend.dto.ResultImportRequest;
+import de.htw.studyplanner.backend.dto.ResultImportResponse;
 import de.htw.studyplanner.backend.dto.ResultRequest;
 import de.htw.studyplanner.backend.dto.ResultResponse;
 import de.htw.studyplanner.backend.exception.FieldValidationException;
@@ -28,11 +40,11 @@ import de.htw.studyplanner.backend.repository.WahlangebotRepository;
 import de.htw.studyplanner.backend.security.AktuellePerson;
 
 /**
- * Leistungen der angemeldeten Person lesen, eintragen, ändern und löschen.
+ * Leistungen der angemeldeten Person lesen, eintragen, ändern, importieren und löschen.
  *
  * <p>Die Person kommt immer aus dem Token ({@link AktuellePerson#id()}). Der
- * {@code moduleCode} im Pfad bezeichnet nur das Modul, fremde Leistungen sind darüber
- * nicht erreichbar.
+ * {@code moduleCode} im Pfad bzw. im Import-Eintrag bezeichnet nur das Modul, fremde
+ * Leistungen sind darüber nicht erreichbar.
  *
  * <p>Pro Person und Modul gibt es genau eine Zeile in {@code leistung} (UNIQUE). Ein
  * neues Ergebnis, z. B. bei einer Wiederholung, ändert diese Zeile.
@@ -42,6 +54,8 @@ import de.htw.studyplanner.backend.security.AktuellePerson;
  */
 @Service
 public class ResultService {
+
+    private static final Logger log = LoggerFactory.getLogger(ResultService.class);
 
     /** Erlaubte Noten nach RStPO §17 Abs. 1. */
     private static final List<BigDecimal> ERLAUBTE_NOTEN = List.of(
@@ -55,6 +69,8 @@ public class ResultService {
 
     private static final int MIN_VERSUCH = 1;
     private static final int MAX_VERSUCH = 4;
+    private static final int MAX_KURS_CODE_LAENGE = 30;
+    private static final int MAX_KURS_TITEL_LAENGE = 150;
 
     /** AWE-Module ohne Angebotsliste: Veranstaltung wird frei eingetragen (E10). */
     private static final Set<String> AWE_MODULE_MIT_KURS = Set.of("B63", "B64");
@@ -119,23 +135,61 @@ public class ResultService {
         Modul modul = modulOderFehler(moduleCode);
         Optional<Leistung> bestehend = leistungRepository.findByStudierendeAndModul(studierende, modul);
 
-        BigDecimal note = pruefeNote(modul, request.status(), request.grade());
-        int versuche = pruefeVersuch(request.status(), request.attempt(), bestehend.orElse(null));
-        Semester semester = pruefeSemester(studierende, request.semester());
-        Wahlangebot wahlangebot = pruefeWahlangebot(modul, request.offerCode());
-        String kursCode = pruefeKurs(modul, request.courseCode(), request.courseTitle());
+        GepruefteLeistung geprueft = pruefe(studierende, modul, request, bestehend.orElse(null));
+        Leistung gespeichert = schreibeLeistung(studierende, modul, bestehend.orElse(null), geprueft);
 
-        Leistung leistung = bestehend.orElseGet(() -> new Leistung(studierende, modul, request.status()));
+        return zuAntwort(gespeichert);
+    }
 
-        leistung.setStatus(request.status());
-        leistung.setNote(note);
-        leistung.setSemester(semester);
-        leistung.setWahlangebot(wahlangebot);
-        leistung.setKursCode(kursCode);
-        leistung.setKursTitel(leer(request.courseTitle()) ? null : request.courseTitle().trim());
-        leistung.setAnzahlVersuche(versuche);
+    /**
+     * Prüft viele Leistungen auf einmal und speichert sie bei {@code dryRun = false}
+     * atomar in einer Transaktion (US-85).
+     *
+     * @param request Liste der Einträge und {@code dryRun}-Flag
+     * @return Ergebnis je Eintrag; {@code saved = true} nur, wenn gespeichert wurde
+     * @throws FieldValidationException wenn derselbe Modulcode mehrfach vorkommt (400)
+     */
+    @Transactional
+    public ResultImportResponse importieren(ResultImportRequest request) {
+        Studierende studierende = aktuelleStudierende();
+        log.info("Leistungs-Import (dryRun={}) für nutzendeId={}: {} Einträge",
+                request.dryRun(), studierende.getNutzendeId(), request.items().size());
 
-        return zuAntwort(leistungRepository.save(leistung));
+        List<ResultImportItemRequest> items = request.items();
+        pruefeDoppelteModule(items);
+
+        Map<String, Leistung> bestehendNachModul = new HashMap<>();
+        for (Leistung l : leistungRepository.findByStudierende(studierende)) {
+            bestehendNachModul.put(l.getModul().getCode(), l);
+        }
+
+        List<GepruefterImportEintrag> gepruefte = new ArrayList<>(items.size());
+        boolean hatFehler = false;
+
+        for (int i = 0; i < items.size(); i++) {
+            GepruefterImportEintrag eintrag = pruefeImportEintrag(i, items.get(i), studierende, bestehendNachModul);
+            if (eintrag.antwort().action() == ResultImportAction.ERROR) {
+                hatFehler = true;
+            }
+            gepruefte.add(eintrag);
+        }
+
+        if (request.dryRun() || hatFehler) {
+            return new ResultImportResponse(
+                    false,
+                    gepruefte.stream().map(GepruefterImportEintrag::antwort).toList());
+        }
+
+        for (GepruefterImportEintrag eintrag : gepruefte) {
+            ResultImportAction action = eintrag.antwort().action();
+            if (action == ResultImportAction.CREATE || action == ResultImportAction.UPDATE) {
+                schreibeLeistung(studierende, eintrag.modul(), eintrag.bestehend(), eintrag.geprueft());
+            }
+        }
+
+        return new ResultImportResponse(
+                true,
+                gepruefte.stream().map(GepruefterImportEintrag::antwort).toList());
     }
 
     /**
@@ -153,6 +207,164 @@ public class ResultService {
     }
 
     // ---------------------------------------------------------------- Regeln
+
+    /**
+     * Prüft alle fachlichen Regeln für eine Leistung gemeinsam für {@code PUT} und
+     * {@code POST /import} (US-85).
+     *
+     * @param studierende die angemeldete Person
+     * @param modul       das geprüfte Modul
+     * @param request     die Eingabedaten
+     * @param bestehend   vorhandene Leistung oder {@code null}
+     * @return die geprüften, normierten Werte
+     * @throws FieldValidationException bei einer Regelverletzung
+     */
+    private GepruefteLeistung pruefe(
+            Studierende studierende,
+            Modul modul,
+            ResultRequest request,
+            Leistung bestehend) {
+        if (request.status() == null) {
+            throw new FieldValidationException("status", "status darf nicht leer sein");
+        }
+        if (request.courseCode() != null && request.courseCode().length() > MAX_KURS_CODE_LAENGE) {
+            throw new FieldValidationException("courseCode",
+                    "courseCode darf höchstens " + MAX_KURS_CODE_LAENGE + " Zeichen haben");
+        }
+        if (request.courseTitle() != null && request.courseTitle().length() > MAX_KURS_TITEL_LAENGE) {
+            throw new FieldValidationException("courseTitle",
+                    "courseTitle darf höchstens " + MAX_KURS_TITEL_LAENGE + " Zeichen haben");
+        }
+
+        BigDecimal note = pruefeNote(modul, request.status(), request.grade());
+        int versuche = pruefeVersuch(request.status(), request.attempt(), bestehend);
+        Semester semester = pruefeSemester(studierende, request.semester());
+        Wahlangebot wahlangebot = pruefeWahlangebot(modul, request.offerCode());
+        String kursCode = pruefeKurs(modul, request.courseCode(), request.courseTitle());
+        String kursTitel = leer(request.courseTitle()) ? null : request.courseTitle().trim();
+
+        return new GepruefteLeistung(
+                request.status(), note, versuche, semester, wahlangebot, kursCode, kursTitel);
+    }
+
+    private void pruefeDoppelteModule(List<ResultImportItemRequest> items) {
+        Map<String, Integer> ersterIndex = new HashMap<>();
+        for (int i = 0; i < items.size(); i++) {
+            String rawCode = items.get(i).moduleCode();
+            if (leer(rawCode)) {
+                continue;
+            }
+            String code = rawCode.trim();
+            Integer vorher = ersterIndex.putIfAbsent(code, i);
+            if (vorher != null) {
+                throw new FieldValidationException(
+                        "items[" + i + "].moduleCode",
+                        "Modulcode " + code + " kommt mehrfach vor (Index " + vorher + " und " + i + ").");
+            }
+        }
+    }
+
+    private GepruefterImportEintrag pruefeImportEintrag(
+            int index,
+            ResultImportItemRequest item,
+            Studierende studierende,
+            Map<String, Leistung> bestehendNachModul) {
+        String code = item.moduleCode() == null ? "" : item.moduleCode().trim();
+        if (code.isEmpty()) {
+            return fehlerEintrag(index, code, null, "moduleCode", "moduleCode darf nicht leer sein.");
+        }
+
+        Optional<Modul> modulOpt = modulRepository.findById(code);
+        if (modulOpt.isEmpty()) {
+            return fehlerEintrag(index, code, null, "moduleCode", "Das Modul " + code + " gibt es nicht.");
+        }
+
+        Modul modul = modulOpt.get();
+        Leistung bestehend = bestehendNachModul.get(code);
+        ResultResponse current = bestehend == null ? null : zuAntwort(bestehend);
+
+        try {
+            GepruefteLeistung geprueft = pruefe(studierende, modul, item.toResultRequest(), bestehend);
+            ResultImportAction action;
+            if (bestehend == null) {
+                action = ResultImportAction.CREATE;
+            } else if (istUnveraendert(bestehend, geprueft)) {
+                action = ResultImportAction.UNCHANGED;
+            } else {
+                action = ResultImportAction.UPDATE;
+            }
+            return new GepruefterImportEintrag(
+                    modul, bestehend, geprueft,
+                    new ResultImportItemResponse(index, code, action, current, List.of()));
+        } catch (FieldValidationException ex) {
+            return fehlerEintrag(index, code, current, ex.getField(), ex.getMessage());
+        } catch (InvalidSemesterFormatException ex) {
+            return fehlerEintrag(index, code, current, ex.getFeld(), ex.getMessage());
+        }
+    }
+
+    private GepruefterImportEintrag fehlerEintrag(
+            int index, String moduleCode, ResultResponse current, String field, String message) {
+        return new GepruefterImportEintrag(
+                null, null, null,
+                new ResultImportItemResponse(
+                        index,
+                        moduleCode,
+                        ResultImportAction.ERROR,
+                        current,
+                        List.of(new ApiFieldError(field, message))));
+    }
+
+    private boolean istUnveraendert(Leistung bestehend, GepruefteLeistung geprueft) {
+        String bestehendSemester = bestehend.getSemester() == null ? null : bestehend.getSemester().label();
+        String neuSemester = geprueft.semester() == null ? null : geprueft.semester().label();
+        String bestehendAngebot = bestehend.getWahlangebot() == null ? null : bestehend.getWahlangebot().getCode();
+        String neuAngebot = geprueft.wahlangebot() == null ? null : geprueft.wahlangebot().getCode();
+
+        return bestehend.getStatus() == geprueft.status()
+                && Objects.equals(bestehendSemester, neuSemester)
+                && notenGleich(bestehend.getNote(), geprueft.note())
+                && bestehend.getAnzahlVersuche() == geprueft.versuche()
+                && Objects.equals(bestehendAngebot, neuAngebot)
+                && Objects.equals(bestehend.getKursCode(), geprueft.kursCode())
+                && Objects.equals(bestehend.getKursTitel(), geprueft.kursTitel());
+    }
+
+    private boolean notenGleich(BigDecimal a, BigDecimal b) {
+        if (a == null && b == null) {
+            return true;
+        }
+        if (a == null || b == null) {
+            return false;
+        }
+        return a.compareTo(b) == 0;
+    }
+
+    private Leistung schreibeLeistung(
+            Studierende studierende,
+            Modul modul,
+            Leistung bestehend,
+            GepruefteLeistung geprueft) {
+        Semester semester = geprueft.semester() == null
+                ? null
+                : semesterService.findenOderNeuAnlegen(
+                        geprueft.semester().getJahr(),
+                        geprueft.semester().getArt());
+
+        Leistung leistung = bestehend != null
+                ? bestehend
+                : new Leistung(studierende, modul, geprueft.status());
+
+        leistung.setStatus(geprueft.status());
+        leistung.setNote(geprueft.note());
+        leistung.setSemester(semester);
+        leistung.setWahlangebot(geprueft.wahlangebot());
+        leistung.setKursCode(geprueft.kursCode());
+        leistung.setKursTitel(geprueft.kursTitel());
+        leistung.setAnzahlVersuche(geprueft.versuche());
+
+        return leistungRepository.save(leistung);
+    }
 
     /**
      * Prüft die Note gegen Status und Modul und gibt sie mit einer Nachkommastelle zurück.
@@ -223,7 +435,7 @@ public class ResultService {
 
     /**
      * Semester darf leer sein (anerkannte Leistung). Sonst muss es gültig sein und darf
-     * nicht vor dem Startsemester liegen (E31). Fehlt es in der DB, wird es angelegt (E19).
+     * nicht vor dem Startsemester liegen (E31).
      */
     private Semester pruefeSemester(Studierende studierende, String text) {
         if (leer(text)) {
@@ -235,7 +447,7 @@ public class ResultService {
             throw new FieldValidationException("semester",
                     "Das Semester darf nicht vor deinem Startsemester (" + start.label() + ") liegen.");
         }
-        return semesterService.findenOderNeuAnlegen(gelesen.getJahr(), gelesen.getArt());
+        return gelesen;
     }
 
     /**
@@ -308,5 +520,22 @@ public class ResultService {
 
     private static boolean leer(String text) {
         return text == null || text.isBlank();
+    }
+
+    private record GepruefteLeistung(
+            Status status,
+            BigDecimal note,
+            int versuche,
+            Semester semester,
+            Wahlangebot wahlangebot,
+            String kursCode,
+            String kursTitel) {
+    }
+
+    private record GepruefterImportEintrag(
+            Modul modul,
+            Leistung bestehend,
+            GepruefteLeistung geprueft,
+            ResultImportItemResponse antwort) {
     }
 }

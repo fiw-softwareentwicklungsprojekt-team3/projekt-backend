@@ -3,9 +3,11 @@ package de.htw.studyplanner.backend.controller;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,6 +15,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.htw.studyplanner.backend.dto.ApiError;
+import de.htw.studyplanner.backend.dto.ResultImportAction;
+import de.htw.studyplanner.backend.dto.ResultImportRequest;
+import de.htw.studyplanner.backend.dto.ResultImportResponse;
 import de.htw.studyplanner.backend.dto.ResultRequest;
 import de.htw.studyplanner.backend.dto.ResultResponse;
 import de.htw.studyplanner.backend.service.ResultService;
@@ -131,6 +136,85 @@ public class ResultController {
             @Parameter(description = "Modulcode", example = "B11") @PathVariable String moduleCode,
             @Valid @RequestBody ResultRequest request) {
         return resultService.speichern(moduleCode, request);
+    }
+
+    /**
+     * Prüft viele Leistungen auf einmal und speichert sie bei {@code dryRun = false}
+     * atomar in einer Transaktion.
+     *
+     * @param request Liste von 1–100 Leistungen sowie {@code dryRun}-Flag
+     * @return 200 bei Vorschau oder erfolgreichem Speichern, 400 wenn ein Eintrag fehlerhaft ist
+     */
+    @PostMapping("/import")
+    @Operation(summary = "Mehrere Leistungen prüfen und importieren",
+            description = """
+                    Prüft 1–100 Leistungen anhand derselben Regeln wie PUT /api/results/{moduleCode}.
+                    Bei dryRun = true wird nichts gespeichert (Vorschau: CREATE, UPDATE, UNCHANGED, ERROR).
+                    Bei dryRun = false wird alles in einer Transaktion gespeichert – hat mindestens ein
+                    Eintrag ERROR, wird nichts gespeichert und 400 mit der vollständigen Item-Liste zurückgegeben.""")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(mediaType = "application/json",
+            schema = @Schema(implementation = ResultImportRequest.class),
+            examples = @ExampleObject(name = "Vorschau (dryRun)", value = """
+                    {
+                      "dryRun": true,
+                      "items": [
+                        {
+                          "moduleCode": "B11",
+                          "status": "BESTANDEN",
+                          "semester": "WS 2025",
+                          "grade": 2.3,
+                          "attempt": 1,
+                          "offerCode": null,
+                          "courseCode": null,
+                          "courseTitle": null
+                        }
+                      ]
+                    }""")))
+    @ApiResponse(responseCode = "200", description = "Vorschau erstellt (saved = false) oder alle gültigen Einträge gespeichert (saved = true)",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = ResultImportResponse.class),
+                    examples = @ExampleObject(name = "Vorschau", value = """
+                            {
+                              "saved": false,
+                              "items": [
+                                {
+                                  "index": 0,
+                                  "moduleCode": "B11",
+                                  "action": "CREATE",
+                                  "current": null,
+                                  "errors": []
+                                }
+                              ]
+                            }""")))
+    @ApiResponse(responseCode = "400", description = "Mindestens ein Eintrag fehlerhaft (nichts gespeichert) oder Anfrage formal ungültig",
+            content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = ResultImportResponse.class),
+                    examples = @ExampleObject(name = "Fehler in einem Eintrag", value = """
+                            {
+                              "saved": false,
+                              "items": [
+                                {
+                                  "index": 0,
+                                  "moduleCode": "B11",
+                                  "action": "ERROR",
+                                  "current": null,
+                                  "errors": [
+                                    {
+                                      "field": "grade",
+                                      "message": "Bei BESTANDEN ist die Note höchstens 4,0."
+                                    }
+                                  ]
+                                }
+                              ]
+                            }""")))
+    @ApiResponse(responseCode = "401", description = "Kein oder ungültiges Token", content = @Content)
+    @ApiResponse(responseCode = "403", description = "Nur für Studierende", content = @Content)
+    public ResponseEntity<ResultImportResponse> importResults(@Valid @RequestBody ResultImportRequest request) {
+        ResultImportResponse response = resultService.importieren(request);
+        if (!request.dryRun() && response.items().stream().anyMatch(i -> i.action() == ResultImportAction.ERROR)) {
+            return ResponseEntity.badRequest().body(response);
+        }
+        return ResponseEntity.ok(response);
     }
 
     /**
