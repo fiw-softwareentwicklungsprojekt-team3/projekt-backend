@@ -247,6 +247,14 @@ class MeApiTest {
                         .header("Authorization", bearer(person))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
+                                {"startSemester": null}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("startSemester"));
+
+        mockMvc.perform(put("/api/me")
+                        .header("Authorization", bearer(person))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
                                 {"startSemester": "SS 2025"}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("startSemester"));
@@ -271,5 +279,69 @@ class MeApiTest {
                         .content("""
                                 {"startSemester": "WS 2025"}"""))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void lpGrenzeStandardUndPersonalisierung() throws Exception {
+        Nutzende person = studierendeAnlegen("me-lp-standard@student.htw-berlin.de", "hash-egal");
+
+        mockMvc.perform(get("/api/me").header("Authorization", bearer(person)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxLpPerSemester").value(30))
+                .andExpect(jsonPath("$.maxLpPerSemesterCustom").value(false));
+
+        mockMvc.perform(put("/api/me")
+                        .header("Authorization", bearer(person))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"maxLpPerSemester": 20}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxLpPerSemester").value(20))
+                .andExpect(jsonPath("$.maxLpPerSemesterCustom").value(true));
+
+        mockMvc.perform(put("/api/me")
+                        .header("Authorization", bearer(person))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"maxLpPerSemester": null}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxLpPerSemester").value(30))
+                .andExpect(jsonPath("$.maxLpPerSemesterCustom").value(false));
+    }
+
+    @Test
+    void lpGrenzeAusserhalbDesBereichsGibt400() throws Exception {
+        Nutzende person = studierendeAnlegen("me-lp-invalid@student.htw-berlin.de", "hash-egal");
+
+        for (int wert : new int[] {14, 36}) {
+            mockMvc.perform(put("/api/me")
+                            .header("Authorization", bearer(person))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"maxLpPerSemester\": " + wert + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("maxLpPerSemester"));
+        }
+    }
+
+    @Test
+    void nurStartsemesterAendernLassenGrenzeUnveraendert() throws Exception {
+        Nutzende person = studierendeAnlegen("me-lp-partial@student.htw-berlin.de", "hash-egal");
+
+        mockMvc.perform(put("/api/me")
+                        .header("Authorization", bearer(person))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"maxLpPerSemester": 20}"""))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/me")
+                        .header("Authorization", bearer(person))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"startSemester": "WS 2024"}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.startSemester").value("WS 2024"))
+                .andExpect(jsonPath("$.maxLpPerSemester").value(20))
+                .andExpect(jsonPath("$.maxLpPerSemesterCustom").value(true));
     }
 }

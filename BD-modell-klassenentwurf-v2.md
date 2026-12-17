@@ -118,6 +118,7 @@ erDiagram
     STUDIERENDE {
         INTEGER nutzende_id PK, FK
         INTEGER startsemester_id FK
+        SMALLINT max_lp_pro_semester
     }
     PLAN_EINTRAG {
         INTEGER plan_eintrag_id PK
@@ -244,6 +245,7 @@ Bei der Registrierung bekommt jede Person die Rolle `STUDIERENDE`. Die Rolle `PR
 |---|---|---|---|
 | nutzende_id | INTEGER | PK, FK → nutzende | |
 | startsemester_id | INTEGER | FK → semester | bestimmt die Kohorte |
+| max_lp_pro_semester | SMALLINT | | persönliche LP-Grenze 15–35; NULL verwendet den Standard 30 |
 
 ### plan_eintrag
 | Spalte | Typ | Schlüssel | Hinweis |

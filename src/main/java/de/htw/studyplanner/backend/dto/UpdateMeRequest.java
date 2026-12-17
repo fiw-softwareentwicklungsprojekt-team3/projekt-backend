@@ -1,24 +1,61 @@
 package de.htw.studyplanner.backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 
 /**
- * Body von {@code PUT /api/me}: Startsemester der angemeldeten Studierenden ändern.
+ * Body von {@code PUT /api/me}: ändert Startsemester und/oder die persönliche LP-Grenze.
  *
- * <p>Nur Studierende können ihr Startsemester ändern; Professor_innen haben keins.
- * Das Format muss exakt {@code WS JJJJ} entsprechen, da Studierende laut Prüfungsordnung
- * nur im Wintersemester beginnen dürfen.
- *
- * @param startSemester neues Startsemester im Format "WS JJJJ"
+ * <p>Nur gesendete Felder werden geändert. Das Startsemester muss exakt {@code WS JJJJ}
+ * entsprechen, da Studierende laut Prüfungsordnung nur im Wintersemester beginnen dürfen.
+ * Die LP-Grenze liegt zwischen 15 und 35; {@code null} setzt sie auf den Standard zurück.
  */
-@Schema(description = "Anfrage zum Ändern des Startsemesters")
-public record UpdateMeRequest(
+@Schema(description = "Anfrage zum Ändern des Profils")
+public class UpdateMeRequest {
 
-        @NotBlank(message = "startSemester darf nicht leer sein")
-        @Pattern(regexp = "WS \\d{4}", message = "startSemester muss das Format \"WS JJJJ\" haben")
-        @Schema(description = "Neues Startsemester im Format \"WS JJJJ\"", example = "WS 2025")
-        String startSemester
-) {
+    @Pattern(regexp = "WS \\d{4}", message = "startSemester muss das Format \"WS JJJJ\" haben")
+    @Schema(description = "Neues Startsemester im Format \"WS JJJJ\"; Feld kann ausgelassen werden",
+            example = "WS 2025", nullable = true)
+    private String startSemester;
+
+    @Min(value = 15, message = "maxLpPerSemester muss mindestens 15 LP betragen")
+    @Max(value = 35, message = "maxLpPerSemester darf höchstens 35 LP betragen")
+    @Schema(description = "Eigene LP-Grenze zwischen 15 und 35; null setzt auf den Standard zurück",
+            example = "20", nullable = true)
+    private Integer maxLpPerSemester;
+
+    @JsonIgnore
+    private boolean startSemesterSet;
+
+    @JsonIgnore
+    private boolean maxLpPerSemesterSet;
+
+    public String getStartSemester() {
+        return startSemester;
+    }
+
+    public void setStartSemester(String startSemester) {
+        this.startSemester = startSemester;
+        this.startSemesterSet = true;
+    }
+
+    public Integer getMaxLpPerSemester() {
+        return maxLpPerSemester;
+    }
+
+    public void setMaxLpPerSemester(Integer maxLpPerSemester) {
+        this.maxLpPerSemester = maxLpPerSemester;
+        this.maxLpPerSemesterSet = true;
+    }
+
+    public boolean isStartSemesterSet() {
+        return startSemesterSet;
+    }
+
+    public boolean isMaxLpPerSemesterSet() {
+        return maxLpPerSemesterSet;
+    }
 }

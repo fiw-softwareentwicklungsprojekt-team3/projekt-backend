@@ -20,7 +20,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
- * Auskunft über die angemeldete Person und Änderung des Startsemesters.
+ * Auskunft über die angemeldete Person und Änderung einzelner Profilfelder.
  *
  * <p>Der Endpunkt liegt bewusst unter {@code /api/me} und nicht unter
  * {@code /api/auth/me}: Unter {@code /api/auth/**} ist POST ohne Token erlaubt
@@ -50,7 +50,7 @@ public class MeController {
     }
 
     /**
-     * Liefert ID, E-Mail, Rolle und Startsemester der angemeldeten Person.
+     * Liefert ID, E-Mail, Rolle, Startsemester und wirksame LP-Grenze.
      *
      * <p>Das Frontend ruft das nach einem Reload auf, um die Sitzung wiederherzustellen.
      *
@@ -61,7 +61,7 @@ public class MeController {
             description = """
                     Liefert die Kontodaten der Person, der das Token gehört.
                     Die Person wird aus dem Token gelesen (Subject = nutzende_id),
-                    nie aus einem Parameter. Bei PROFESSOR_IN ist startSemester null.
+                    nie aus einem Parameter. Bei PROFESSOR_IN sind startSemester und maxLpPerSemester null.
                     Der Passwort-Hash ist nie Teil der Antwort.""")
     @ApiResponse(responseCode = "200", description = "Die angemeldete Person",
             content = @Content(mediaType = "application/json",
@@ -71,7 +71,9 @@ public class MeController {
                               "id": 12,
                               "email": "studentin@student.htw-berlin.de",
                               "role": "STUDIERENDE",
-                              "startSemester": "WS 2026"
+                              "startSemester": "WS 2026",
+                              "maxLpPerSemester": 30,
+                              "maxLpPerSemesterCustom": false
                             }""")))
     @ApiResponse(responseCode = "401",
             description = "Kein Token, Token ungültig bzw. abgelaufen, oder die Person existiert nicht mehr",
@@ -81,7 +83,7 @@ public class MeController {
     }
 
     /**
-     * Ändert das Startsemester der angemeldeten Studierenden.
+     * Ändert das Startsemester und/oder die persönliche LP-Grenze.
      *
      * <p>Nur Studierende dürfen ihr Startsemester ändern. Professor_innen erhalten 403.
      * Das neue Semester darf nicht nach einem vorhandenen Planeintrag oder einer Leistung liegen.
@@ -90,13 +92,15 @@ public class MeController {
      * @return aktualisierte Kontodaten
      */
     @PutMapping
-    @Operation(summary = "Startsemester ändern",
+    @Operation(summary = "Profilfelder ändern",
             description = """
-                    Ändert das Startsemester der angemeldeten Studierenden.
+                    Ändert nur die gesendeten Felder der angemeldeten Studierenden.
                     Nur Studierende können ihr Startsemester ändern (Professor_innen: 403).
                     Das neue Startsemester darf nicht nach einem vorhandenen Planeintrag oder einer
-                    Leistung liegen, sonst wird 400 mit einer Fehlermeldung am Feld startSemester zurückgegeben.""")
-    @ApiResponse(responseCode = "200", description = "Startsemester erfolgreich geändert",
+                    Leistung liegen, sonst wird 400 mit einer Fehlermeldung am Feld startSemester zurückgegeben.
+                    maxLpPerSemester muss 15–35 betragen. null setzt die persönliche Grenze zurück;
+                    ein ausgelassenes Feld bleibt unverändert.""")
+    @ApiResponse(responseCode = "200", description = "Profil erfolgreich aktualisiert",
             content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = MeResponse.class),
                     examples = @ExampleObject(value = """
@@ -104,7 +108,9 @@ public class MeController {
                               "id": 12,
                               "email": "studentin@student.htw-berlin.de",
                               "role": "STUDIERENDE",
-                              "startSemester": "WS 2025"
+                              "startSemester": "WS 2025",
+                              "maxLpPerSemester": 30,
+                              "maxLpPerSemesterCustom": false
                             }""")))
     @ApiResponse(responseCode = "400",
             description = "Eingabe ungültig, z. B. falsches Format oder Planeintrag bzw. Leistung liegt davor",
