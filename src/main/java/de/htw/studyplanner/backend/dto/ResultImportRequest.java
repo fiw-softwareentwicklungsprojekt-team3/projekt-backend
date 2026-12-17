@@ -22,6 +22,6 @@ public record ResultImportRequest(
         @NotNull(message = "items darf nicht leer sein")
         @Size(min = 1, max = 100, message = "items muss zwischen 1 und 100 Einträge enthalten")
         @Schema(description = "Liste der zu importierenden Leistungen (1–100 Einträge)")
-        List<ResultImportItemRequest> items
+        List<@NotNull(message = "items darf keine leeren Einträge enthalten") ResultImportItemRequest> items
 ) {
 }
